@@ -111,19 +111,150 @@ function App() {
         exportButton.innerHTML = '<div class="animate-spin rounded-full h-4 w-4 border-b-2 border-white mx-auto"></div> Generating PDF...';
       }
 
-      // Check if we're in preview mode
-      if (!isPreviewMode) {
-        throw new Error('Please switch to Preview mode first to generate PDF.');
-      }
+      // No preview mode check needed - PDF will work from any mode
 
       // Import libraries
       const { jsPDF } = await import('jspdf');
       const html2canvas = await import('html2canvas');
       
-      // Get the invoice preview element
-      const element = document.getElementById('invoice-preview');
+      // Get the appropriate element based on current mode
+      let element;
+      let isTemporaryElement = false;
+      
+      if (isPreviewMode) {
+        element = document.getElementById('invoice-preview');
+      } else {
+        // Create a temporary preview element for PDF generation
+        element = document.createElement('div');
+        element.id = 'temp-pdf-preview';
+        element.className = 'invoice-container bg-white rounded-2xl shadow-2xl border border-purple-200 p-8 bg-gradient-to-br from-white to-purple-50';
+        element.style.position = 'absolute';
+        element.style.left = '-9999px';
+        element.style.top = '-9999px';
+        element.style.width = '800px';
+        element.style.backgroundColor = 'white';
+        
+        // Create the preview content
+        const previewContent = `
+          <div class="flex justify-between items-start mb-8">
+            <div>
+              <h1 class="text-3xl font-bold text-gray-900 mb-2">
+                ${invoice.companyInfo.name || 'Your Company Name'}
+              </h1>
+              <div class="text-gray-600 space-y-1">
+                ${invoice.companyInfo.address ? `<p>${invoice.companyInfo.address}</p>` : ''}
+                ${invoice.companyInfo.city && invoice.companyInfo.state ? `<p>${invoice.companyInfo.city}, ${invoice.companyInfo.state} ${invoice.companyInfo.zipCode || ''}</p>` : ''}
+                ${invoice.companyInfo.phone ? `<p>Phone: ${invoice.companyInfo.phone}</p>` : ''}
+                ${invoice.companyInfo.email ? `<p>Email: ${invoice.companyInfo.email}</p>` : ''}
+              </div>
+            </div>
+            
+            <div class="text-right">
+              <h2 class="text-4xl font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent mb-2">INVOICE</h2>
+              ${invoice.invoiceNumber ? `<p class="text-gray-600"><span class="font-semibold">Invoice #:</span> ${invoice.invoiceNumber}</p>` : ''}
+              ${invoice.invoiceDate ? `<p class="text-gray-600"><span class="font-semibold">Date:</span> ${new Date(invoice.invoiceDate).toLocaleDateString()}</p>` : ''}
+              ${invoice.dueDate ? `<p class="text-gray-600"><span class="font-semibold">Due Date:</span> ${new Date(invoice.dueDate).toLocaleDateString()}</p>` : ''}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
+            <div>
+              <h3 class="text-lg font-semibold text-gray-900 mb-3">Bill To:</h3>
+              <div class="text-gray-700">
+                <p class="font-semibold text-lg">${invoice.clientInfo.name || 'Client Name'}</p>
+                ${invoice.clientInfo.address ? `<p>${invoice.clientInfo.address}</p>` : ''}
+                ${invoice.clientInfo.city && invoice.clientInfo.state ? `<p>${invoice.clientInfo.city}, ${invoice.clientInfo.state} ${invoice.clientInfo.zipCode || ''}</p>` : ''}
+                ${invoice.clientInfo.phone ? `<p>Phone: ${invoice.clientInfo.phone}</p>` : ''}
+                ${invoice.clientInfo.email ? `<p>Email: ${invoice.clientInfo.email}</p>` : ''}
+              </div>
+            </div>
+            
+            <div class="text-right">
+              <h3 class="text-lg font-semibold text-gray-900 mb-3">Invoice Summary:</h3>
+              <div class="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl p-4 inline-block border border-purple-200">
+                <div class="space-y-2 text-sm">
+                  <div class="flex justify-between">
+                    <span>Subtotal:</span>
+                    <span class="font-medium">$${subtotal.toFixed(2)}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span>Tax (${invoice.taxRate}%):</span>
+                    <span class="font-medium">$${taxAmount.toFixed(2)}</span>
+                  </div>
+                  <div class="border-t border-gray-300 pt-2">
+                    <div class="flex justify-between font-semibold">
+                      <span>Total:</span>
+                      <span>$${total.toFixed(2)}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          ${invoice.items.length > 0 ? `
+          <div class="mb-8">
+            <table class="w-full border-collapse">
+              <thead>
+                <tr class="bg-gradient-to-r from-purple-100 to-pink-100">
+                  <th class="text-left p-4 border border-purple-200 font-bold text-purple-800">Description</th>
+                  <th class="text-right p-4 border border-purple-200 font-bold text-purple-800">Quantity</th>
+                  <th class="text-right p-4 border border-purple-200 font-bold text-purple-800">Rate</th>
+                  <th class="text-right p-4 border border-purple-200 font-bold text-purple-800">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${invoice.items.map(item => `
+                  <tr class="bg-white">
+                    <td class="p-4 border border-purple-200 text-gray-700">${item.description || 'Item description'}</td>
+                    <td class="p-4 border border-purple-200 text-right text-gray-700">${item.quantity}</td>
+                    <td class="p-4 border border-purple-200 text-right text-gray-700">$${item.rate.toFixed(2)}</td>
+                    <td class="p-4 border border-purple-200 text-right font-semibold text-purple-800">$${(item.quantity * item.rate).toFixed(2)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+          ` : ''}
+
+          <div class="flex justify-end mb-8">
+            <div class="w-72">
+              <div class="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl p-6 border border-purple-200">
+                <div class="space-y-3">
+                  <div class="flex justify-between text-gray-700">
+                    <span class="font-medium">Subtotal:</span>
+                    <span class="font-semibold">$${subtotal.toFixed(2)}</span>
+                  </div>
+                  <div class="flex justify-between text-gray-700">
+                    <span class="font-medium">Tax (${invoice.taxRate}%):</span>
+                    <span class="font-semibold">$${taxAmount.toFixed(2)}</span>
+                  </div>
+                  <div class="border-t-2 border-purple-300 pt-3">
+                    <div class="flex justify-between text-xl font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent">
+                      <span>Total:</span>
+                      <span>$${total.toFixed(2)}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="border-t-2 border-purple-200 pt-6 mt-8">
+            <div class="text-center">
+              <p class="text-lg font-semibold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent mb-2">Thank you for your business!</p>
+              ${invoice.companyInfo.name ? `<p class="text-gray-600 font-medium">${invoice.companyInfo.name}</p>` : ''}
+            </div>
+          </div>
+        `;
+        
+        element.innerHTML = previewContent;
+        document.body.appendChild(element);
+        isTemporaryElement = true;
+      }
+      
       if (!element) {
-        throw new Error('Invoice preview element not found.');
+        throw new Error('Invoice content not found.');
       }
 
       // Wait a bit for any animations to complete
@@ -168,6 +299,11 @@ function App() {
       const timestamp = new Date().toISOString().split('T')[0];
       const fileName = `invoice-${invoice.invoiceNumber || 'draft'}-${timestamp}.pdf`;
       pdf.save(fileName);
+
+      // Clean up temporary element if created
+      if (isTemporaryElement && element.parentNode) {
+        element.parentNode.removeChild(element);
+      }
 
       // Show success message
       console.log('PDF generated successfully!');
@@ -316,7 +452,7 @@ function App() {
             onClick={generatePDF}
             className="btn-primary flex items-center gap-3 animate-pulse-glow"
             id="export-pdf-btn"
-            title="Switch to Preview mode first, then click to export PDF"
+            title="Click to export your invoice as PDF"
           >
             <Download size={20} />
             Export PDF
@@ -339,7 +475,7 @@ function App() {
         
         {/* Instructions */}
         <div className="text-center text-sm text-gray-600 mb-6">
-          <p>💡 <strong>PDF Export Tip:</strong> Switch to "Preview" mode first, then click "Export PDF" for best results!</p>
+          <p>💡 <strong>PDF Export:</strong> Click "Export PDF" anytime to download your invoice as a professional PDF!</p>
         </div>
 
         {/* Main Content */}
