@@ -103,36 +103,111 @@ function App() {
   }
 
   const generatePDF = async () => {
-    const { jsPDF } = await import('jspdf')
-    const html2canvas = await import('html2canvas')
-    
-    const element = document.getElementById('invoice-preview')
-    const canvas = await html2canvas.default(element, {
-      scale: 2,
-      useCORS: true,
-      allowTaint: true
-    })
-    
-    const imgData = canvas.toDataURL('image/png')
-    const pdf = new jsPDF('p', 'mm', 'a4')
-    const imgWidth = 210
-    const pageHeight = 295
-    const imgHeight = (canvas.height * imgWidth) / canvas.width
-    let heightLeft = imgHeight
-    
-    let position = 0
-    
-    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight)
-    heightLeft -= pageHeight
-    
-    while (heightLeft >= 0) {
-      position = heightLeft - imgHeight
-      pdf.addPage()
-      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight)
-      heightLeft -= pageHeight
+    try {
+      // Show loading state
+      const exportButton = document.getElementById('export-pdf-btn');
+      if (exportButton) {
+        exportButton.disabled = true;
+        exportButton.innerHTML = '<div class="animate-spin rounded-full h-4 w-4 border-b-2 border-white mx-auto"></div> Generating PDF...';
+      }
+
+      // Check if we're in preview mode
+      if (!isPreviewMode) {
+        throw new Error('Please switch to Preview mode first to generate PDF.');
+      }
+
+      // Import libraries
+      const { jsPDF } = await import('jspdf');
+      const html2canvas = await import('html2canvas');
+      
+      // Get the invoice preview element
+      const element = document.getElementById('invoice-preview');
+      if (!element) {
+        throw new Error('Invoice preview element not found.');
+      }
+
+      // Wait a bit for any animations to complete
+      await new Promise(resolve => setTimeout(resolve, 500));
+
+      // Capture the element as canvas with better settings
+      const canvas = await html2canvas.default(element, {
+        scale: 1.5,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+        removeContainer: true,
+        foreignObjectRendering: false
+      });
+
+      // Convert canvas to image data
+      const imgData = canvas.toDataURL('image/png', 1.0);
+
+      // Create PDF
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      const imgWidth = 210; // A4 width in mm
+      const pageHeight = 297; // A4 height in mm
+      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+      
+      let heightLeft = imgHeight;
+      let position = 0;
+
+      // Add first page
+      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+
+      // Add additional pages if needed
+      while (heightLeft >= 0) {
+        position = heightLeft - imgHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+        heightLeft -= pageHeight;
+      }
+
+      // Save the PDF with timestamp
+      const timestamp = new Date().toISOString().split('T')[0];
+      const fileName = `invoice-${invoice.invoiceNumber || 'draft'}-${timestamp}.pdf`;
+      pdf.save(fileName);
+
+      // Show success message
+      console.log('PDF generated successfully!');
+      
+      // Create a temporary success notification
+      const notification = document.createElement('div');
+      notification.className = 'fixed top-4 right-4 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg z-50';
+      notification.innerHTML = '✅ PDF generated successfully!';
+      document.body.appendChild(notification);
+      
+      // Remove notification after 3 seconds
+      setTimeout(() => {
+        if (notification.parentNode) {
+          notification.parentNode.removeChild(notification);
+        }
+      }, 3000);
+      
+    } catch (error) {
+      console.error('PDF generation error:', error);
+      
+      // Create error notification
+      const errorNotification = document.createElement('div');
+      errorNotification.className = 'fixed top-4 right-4 bg-red-500 text-white px-6 py-3 rounded-lg shadow-lg z-50';
+      errorNotification.innerHTML = `❌ ${error.message}`;
+      document.body.appendChild(errorNotification);
+      
+      // Remove error notification after 5 seconds
+      setTimeout(() => {
+        if (errorNotification.parentNode) {
+          errorNotification.parentNode.removeChild(errorNotification);
+        }
+      }, 5000);
+    } finally {
+      // Restore button state
+      const exportButton = document.getElementById('export-pdf-btn');
+      if (exportButton) {
+        exportButton.disabled = false;
+        exportButton.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg> Export PDF';
+      }
     }
-    
-    pdf.save(`invoice-${invoice.invoiceNumber || 'draft'}.pdf`)
   }
 
   const printInvoice = () => {
@@ -240,6 +315,8 @@ function App() {
           <button
             onClick={generatePDF}
             className="btn-primary flex items-center gap-3 animate-pulse-glow"
+            id="export-pdf-btn"
+            title="Switch to Preview mode first, then click to export PDF"
           >
             <Download size={20} />
             Export PDF
@@ -258,6 +335,11 @@ function App() {
             <Save size={20} />
             Save
           </button>
+        </div>
+        
+        {/* Instructions */}
+        <div className="text-center text-sm text-gray-600 mb-6">
+          <p>💡 <strong>PDF Export Tip:</strong> Switch to "Preview" mode first, then click "Export PDF" for best results!</p>
         </div>
 
         {/* Main Content */}
